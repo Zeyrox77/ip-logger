@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IP Logger Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+    header { background: #1a1d27; border-bottom: 1px solid #2d3748; padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.3rem; font-weight: 700; }
+    .badge { background: #22c55e; color: #000; font-size: 0.65rem; font-weight: 700; padding: 2px 8px; border-radius: 20px; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: #1a1d27; border: 1px solid #2d3748; border-radius: 12px; padding: 20px; }
+    .stat-card .label { font-size: 0.75rem; color: #718096; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .stat-card .value { font-size: 2rem; font-weight: 700; color: #63b3ed; }
+    .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .chart-card { background: #1a1d27; border: 1px solid #2d3748; border-radius: 12px; padding: 20px; }
+    .chart-card h3 { font-size: 0.85rem; color: #a0aec0; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .table-card { background: #1a1d27; border: 1px solid #2d3748; border-radius: 12px; overflow: hidden; }
+    .table-card-header { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2d3748; }
+    .table-card-header h2 { font-size: 1rem; font-weight: 600; }
+    .actions { display: flex; gap: 8px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 8px 16px; font-size: 0.8rem; font-weight: 600; transition: opacity 0.2s; }
+    button:hover { opacity: 0.8; }
+    .btn-refresh { background: #3182ce; color: #fff; }
+    .btn-delete { background: #e53e3e; color: #fff; }
+    .btn-export { background: #38a169; color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    th { background: #171923; padding: 10px 12px; text-align: left; color: #718096; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.05em; position: sticky; top: 0; }
+    td { padding: 10px 12px; border-bottom: 1px solid #1e2533; vertical-align: top; }
+    tr:hover td { background: #1e2533; }
+    .table-wrapper { max-height: 600px; overflow-y: auto; }
+    .ip { font-family: monospace; color: #68d391; font-weight: 600; }
+    .flag { font-size: 1.1em; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+    .tag-mobile { background: #553c9a; color: #d6bcfa; }
+    .tag-desktop { background: #1a365d; color: #90cdf4; }
+    .tag-bot { background: #744210; color: #fbd38d; }
+    .tag-tablet { background: #285e61; color: #81e6d9; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center; }
+    .modal.open { display: flex; }
+    .modal-box { background: #1a1d27; border: 1px solid #2d3748; border-radius: 16px; padding: 24px; max-width: 800px; width: 95%; max-height: 80vh; overflow-y: auto; }
+    .modal-box h2 { margin-bottom: 16px; }
+    .modal-close { float: right; background: #2d3748; color: #fff; }
+    pre { background: #0f1117; border-radius: 8px; padding: 16px; font-size: 0.75rem; overflow-x: auto; color: #a0aec0; white-space: pre-wrap; word-break: break-all; }
+    .section { margin-bottom: 12px; }
+    .section-title { color: #63b3ed; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
+    .kv { display: grid; grid-template-columns: 180px 1fr; gap: 4px 12px; font-size: 0.78rem; }
+    .kv-key { color: #718096; }
+    .kv-val { color: #e2e8f0; word-break: break-all; }
+    .empty { text-align: center; padding: 40px; color: #4a5568; }
+    #liveIndicator { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  </style>
+</head>
+<body>
+
+<header>
+  <div id="liveIndicator"></div>
+  <h1>🕵️ IP Logger Dashboard</h1>
+  <span class="badge">LIVE</span>
+  <span style="margin-left:auto;font-size:0.75rem;color:#718096" id="lastUpdate">–</span>
+</header>
+
+<div class="container">
+
+  <!-- Summary stat cards -->
+  <div class="stats-grid">
+    <div class="stat-card"><div class="label">Total Visits</div><div class="value" id="statTotal">–</div></div>
+    <div class="stat-card"><div class="label">Unique IPs</div><div class="value" id="statUnique">–</div></div>
+    <div class="stat-card"><div class="label">Today</div><div class="value" id="statToday">–</div></div>
+    <div class="stat-card"><div class="label">Top Country</div><div class="value" id="statTopCountry" style="font-size:1.1rem">–</div></div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>🌍 Top Countries</h3>
+      <canvas id="chartCountries" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>🖥️ Browsers</h3>
+      <canvas id="chartBrowsers" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>💻 Operating Systems</h3>
+      <canvas id="chartOS" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>📈 Visits per Day</h3>
+      <canvas id="chartDaily" height="200"></canvas>
+    </div>
+  </div>
+
+  <!-- Log entries table -->
+  <div class="table-card">
+    <div class="table-card-header">
+      <h2>📋 Log Entries</h2>
+      <div class="actions">
+        <button class="btn-refresh" onclick="loadAll()">🔄 Refresh</button>
+        <button class="btn-export" onclick="exportJSON()">⬇️ Export JSON</button>
+        <button class="btn-delete" onclick="deleteLogs()">🗑️ Delete All</button>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Timestamp</th>
+            <th>IP</th>
+            <th>City</th>
+            <th>Country</th>
+            <th>Browser</th>
+            <th>OS</th>
+            <th>Device</th>
+            <th>Language</th>
+            <th>Referer</th>
+            <th>Detail</th>
+          </tr>
+        </thead>
+        <tbody id="logTable"><tr><td colspan="11" class="empty">Loading data…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- Detail modal -->
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal()">✕ Close</button>
+    <h2>🔍 Entry Detail</h2>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script>
+  let charts = {};
+  let allLogs = [];
+
+  const COLORS = ['#63b3ed','#68d391','#fbd38d','#fc8181','#b794f4','#81e6d9','#f6ad55','#e2e8f0','#4fd1c5','#f687b3'];
+
+  // Convert ISO country code to emoji flag
+  function countryFlag(code) {
+    if (!code) return '🌐';
+    return String.fromCodePoint(...[...code.toUpperCase()].map(c => 127397 + c.charCodeAt()));
+  }
+
+  // Initialize or replace a Chart.js instance
+  function initChart(id, type, labels, data, label) {
+    const ctx = document.getElementById(id).getContext('2d');
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(ctx, {
+      type,
+      data: {
+        labels,
+        datasets: [{
+          label,
+          data,
+          backgroundColor: COLORS,
+          borderColor: type === 'line' ? '#63b3ed' : COLORS,
+          borderWidth: type === 'line' ? 2 : 0,
+          fill: type === 'line',
+          tension: 0.4,
+          pointRadius: 4
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: type !== 'doughnut'
+          ? { x: { ticks: { color: '#718096' }, grid: { color: '#1e2533' } }, y: { ticks: { color: '#718096' }, grid: { color: '#1e2533' } } }
+          : {},
+        responsive: true,
+        maintainAspectRatio: true,
+      }
+    });
+  }
+
+  // Fetch aggregated stats and update stat cards + charts
+  async function loadStats() {
+    const r = await fetch('/api/stats');
+    const s = await r.json();
+
+    document.getElementById('statTotal').textContent = s.total_visits;
+    document.getElementById('statUnique').textContent = s.unique_ips;
+    document.getElementById('statTopCountry').textContent = s.top_countries[0]
+      ? `${countryFlag(s.top_countries[0][0])} ${s.top_countries[0][0]} (${s.top_countries[0][1]})`
+      : '–';
+
+    const today = new Date().toISOString().split('T')[0];
+    const todayEntry = s.visits_per_day.find(([d]) => d === today);
+    document.getElementById('statToday').textContent = todayEntry ? todayEntry[1] : 0;
+
+    initChart('chartCountries', 'doughnut', s.top_countries.map(([c]) => `${countryFlag(c)} ${c}`), s.top_countries.map(([,n]) => n), 'Countries');
+    initChart('chartBrowsers', 'doughnut', s.top_browsers.map(([b]) => b), s.top_browsers.map(([,n]) => n), 'Browsers');
+    initChart('chartOS', 'doughnut', s.top_os.map(([o]) => o), s.top_os.map(([,n]) => n), 'OS');
+    initChart('chartDaily', 'line', s.visits_per_day.map(([d]) => d), s.visits_per_day.map(([,n]) => n), 'Visits');
+  }
+
+  // Fetch log entries and render them into the table
+  async function loadLogs() {
+    const r = await fetch('/api/logs?limit=500');
+    const data = await r.json();
+    allLogs = data.logs;
+
+    const tbody = document.getElementById('logTable');
+    if (!data.logs.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty">No visits recorded yet 🕳️</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.logs.map((l, i) => `
+      <tr>
+        <td style="color:#4a5568">${i + 1}</td>
+        <td style="white-space:nowrap;font-size:0.72rem">${new Date(l.timestamp).toLocaleString('en-GB')}</td>
+        <td class="ip">${l.ip}</td>
+        <td style="font-size:0.78rem">${l.geo?.city || '–'}</td>
+        <td>${countryFlag(l.geo?.country)} ${l.geo?.country || '–'}</td>
+        <td>${l.useragent?.browser || '–'} ${l.useragent?.browser_version || ''}</td>
+        <td>${l.useragent?.os || '–'}</td>
+        <td>${
+          l.useragent?.is_bot    ? '<span class="tag tag-bot">Bot</span>'                :
+          l.useragent?.is_mobile ? '<span class="tag tag-mobile">📱 Mobile</span>'       :
+          l.useragent?.is_tablet ? '<span class="tag tag-tablet">📲 Tablet</span>'       :
+                                   '<span class="tag tag-desktop">🖥️ Desktop</span>'
+        }</td>
+        <td style="font-size:0.72rem">${l.language || '–'}</td>
+        <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.72rem" title="${l.headers?.referer || ''}">${l.headers?.referer || '–'}</td>
+        <td><button onclick="showDetail(${i})" style="background:#2d3748;color:#fff;padding:4px 10px;font-size:0.7rem">🔍</button></td>
+      </tr>
+    `).join('');
+  }
+
+  // Render full detail view for a single log entry in the modal
+  function showDetail(i) {
+    const l = allLogs[i];
+
+    // Render a key-value grid from an object, skipping null/undefined values
+    const fmt = (obj) => Object.entries(obj || {})
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => `<div class="kv-key">${k}</div><div class="kv-val">${typeof v === 'object' ? JSON.stringify(v) : v}</div>`)
+      .join('');
+
+    document.getElementById('modalContent').innerHTML = `
+      <div class="section"><div class="section-title">🌐 Network & IP</div><div class="kv">${fmt({ IP: l.ip, 'IP Version': l.ip_version, ASN: l.asn })}</div></div>
+      <div class="section"><div class="section-title">🗺️ Geolocation</div><div class="kv">${fmt(l.geo)}</div></div>
+      <div class="section"><div class="section-title">🖥️ Browser / OS</div><div class="kv">${fmt(l.useragent)}</div></div>
+      <div class="section"><div class="section-title">🔤 Language</div><div class="kv">${fmt({ Language: l.language, Timezone: l.tz_estimate })}</div></div>
+      <div class="section"><div class="section-title">📡 HTTP Headers</div><div class="kv">${fmt(l.headers)}</div></div>
+      <div class="section"><div class="section-title">📤 Request</div><div class="kv">${fmt(l.request)}</div></div>
+      <div class="section"><div class="section-title">⏱️ Meta</div><div class="kv">${fmt({ ID: l.id, Timestamp: l.timestamp, 'Redirected to': l.redirected_to })}</div></div>
+      <div class="section"><div class="section-title">📦 Raw JSON</div><pre>${JSON.stringify(l, null, 2)}</pre></div>
+    `;
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+  }
+
+  async function deleteLogs() {
+    if (!confirm('Really delete ALL logs?')) return;
+    await fetch('/api/logs', { method: 'DELETE' });
+    loadAll();
+  }
+
+  // Export all currently loaded logs as a timestamped JSON file
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(allLogs, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `iplog_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+  }
+
+  async function loadAll() {
+    document.getElementById('lastUpdate').textContent = 'Loading…';
+    await Promise.all([loadStats(), loadLogs()]);
+    document.getElementById('lastUpdate').textContent = 'Last update: ' + new Date().toLocaleTimeString('en-GB');
+  }
+
+  loadAll();
+  setInterval(loadAll, 15000); // Auto-refresh every 15 seconds
+</script>
+</body>
+</html>

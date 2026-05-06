@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+
+  # ── Logger + Redirect Service ─────────────────────────────────────────────
+  iplogger:
+    build: ./app
+    container_name: iplogger
+    restart: unless-stopped
+    environment:
+      - TARGET_URL=https://your-target-url.com  # Redirect destination
+      - NODE_ENV=production
+    volumes:
+      - iplogger_data:/data  # Persistent storage for log entries
+    networks:
+      - iplogger_net
+    labels:
+      - "com.portainer.description=IP Logger & Redirect Service"
+
+  # ── Dashboard (Nginx) ─────────────────────────────────────────────────────
+  dashboard:
+    image: nginx:alpine
+    container_name: iplogger_dashboard
+    restart: unless-stopped
+    volumes:
+      - ./dashboard/index.html:/usr/share/nginx/html/index.html:ro
+      - ./dashboard/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    # API calls (/api/*) are proxied to the iplogger service via nginx
+    networks:
+      - iplogger_net
+    labels:
+      - "com.portainer.description=IP Logger Dashboard"
+
+  # ── Nginx Reverse Proxy ───────────────────────────────────────────────────
+  proxy:
+    image: nginx:alpine
+    container_name: iplogger_proxy
+    restart: unless-stopped
+    volumes:
+      - ./proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:80"   # Logger/Redirect  →  http://localhost:8080/
+      - "8081:81"   # Dashboard        →  http://localhost:8081/
+    networks:
+      - iplogger_net
+    depends_on:
+      - iplogger
+      - dashboard
+    labels:
+      - "com.portainer.description=Reverse Proxy (Logger + Dashboard)"
+
+volumes:
+  iplogger_data:  # Named volume, survives container restarts
+
+networks:
+  iplogger_net:
+    driver: bridge

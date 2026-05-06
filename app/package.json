@@ -1,0 +1,14 @@
+{
+  "name": "iplogger",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "express-useragent": "^1.0.15",
+    "geoip-lite": "^1.4.10",
+    "morgan": "^1.10.0"
+  }
+}
